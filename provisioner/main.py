@@ -1,0 +1,71 @@
+"""Command-line entry point (owner: Member 1)."""
+import argparse
+import os
+import sys
+
+from . import api_client, netconf_client, notifier
+from .builder import BUILDERS
+from .processor import process
+from .validator import DEFAULT_PROTECTED, validate
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Provision pending VLAN/interface tickets")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="validate and print XML; change nothing")
+    args = parser.parse_args(argv)
+
+    env = os.environ
+    api_url = env.get("API_URL", "https://localhost:5000")
+    ca = env.get("API_CA_CERT") or True  # certificate checking is always on
+    listed = env.get("PROTECTED_INTERFACES")
+    protected = tuple(p.strip() for p in listed.split(",")) if listed else DEFAULT_PROTECTED
+
+    try:
+        tickets = api_client.fetch_pending(api_url, ca)
+    except (OSError, ValueError) as exc:  # requests errors are OSError subclasses
+        sys.exit(f"Cannot read tickets: {exc}")
+
+    if args.dry_run:
+        for req in tickets:
+            errors = validate(req, protected)
+            print(req.get("id"), errors or BUILDERS[req["type"]](req))
+        return
+
+    missing = [k for k in ("DEVICE_HOST", "DEVICE_USER", "DEVICE_PASS",
+                           "WEBEX_TOKEN", "WEBEX_ROOM_ID") if not env.get(k)]
+    if missing:
+        sys.exit(f"Missing environment variables: {', '.join(missing)}")
+
+    results = []
+    if tickets:
+        try:
+            with netconf_client.connect(env) as session:
+                results = process(
+                    tickets,
+                    lambda xml: netconf_client.apply(session, xml),
+                    lambda req: netconf_client.verify(session, req),
+                    protected)
+        except Exception as exc:  # tickets stay pending if the device is unreachable
+            sys.exit(f"Device connection error: {exc}")
+
+    problems = 0
+    for ticket_id, status, detail in results:
+        print(ticket_id, status, detail)
+        try:
+            api_client.update_status(api_url, ticket_id, status, detail, ca)
+        except OSError as exc:
+            problems += 1
+            print(f"Could not update {ticket_id}: {exc}", file=sys.stderr)
+
+    try:
+        notifier.send_summary(env["WEBEX_TOKEN"], env["WEBEX_ROOM_ID"],
+                              notifier.format_summary(results))
+    except OSError as exc:
+        sys.exit(f"Webex summary failed: {exc}")
+    if problems:
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

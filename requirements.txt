@@ -1,0 +1,4 @@
+flask
+requests
+ncclient
+pytest
