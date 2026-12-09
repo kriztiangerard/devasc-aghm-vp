@@ -27,9 +27,13 @@ def read_filter(req):
         entry = ET.SubElement(vlan, "vlan-list", {"xmlns": VLAN})
         ET.SubElement(entry, "id").text = str(int(req["vlan_id"]))
         return ET.tostring(native, encoding="unicode")
-    # req has already passed validation, so the interface name is safe to insert
-    return (f'<interfaces xmlns="{IETF_IF}"><interface>'
-            f'<name>{req["interface"]}</name></interface></interfaces>')
+    if req["type"] == "interface":
+        interfaces = ET.Element("interfaces", {"xmlns": IETF_IF})
+        entry = ET.SubElement(interfaces, "interface")
+        ET.SubElement(entry, "name").text = req["interface"]
+        return ET.tostring(interfaces, encoding="unicode")
+
+    raise ValueError("Unsupported request type")
 
 
 def matches(req, reply_xml):
@@ -52,12 +56,36 @@ def matches(req, reply_xml):
 
         return False
 
-    values = {}
-    for element in root.iter():
-        values.setdefault(element.tag.split("}")[-1], element.text)
-    return (values.get("name") == req["interface"]
-            and values.get("description") == req["description"]
-            and values.get("enabled", "true") == str(req["enabled"]).lower())
+    if req["type"] == "interface":
+        path = (
+            f".//{{{IETF_IF}}}interfaces/"
+            f"{{{IETF_IF}}}interface"
+        )
+
+        for entry in root.findall(path):
+            name = entry.findtext(f"{{{IETF_IF}}}name")
+
+            if name != req["interface"]:
+                continue
+
+            description = entry.findtext(
+                f"{{{IETF_IF}}}description"
+            )
+
+            # ietf-interfaces defines enabled as true by default.
+            enabled = entry.findtext(
+                f"{{{IETF_IF}}}enabled",
+                default="true"
+            )
+
+            return (
+                description == req["description"]
+                and enabled == str(req["enabled"]).lower()
+            )
+
+        return False
+
+    raise ValueError("Unsupported request type")
 
 
 def verify(session, req):
