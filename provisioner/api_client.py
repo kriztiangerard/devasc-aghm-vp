@@ -1,16 +1,40 @@
-"""Ticket API client (owner: Member 1)."""
+"""Ticket API client (owner: Member 1). Every call uses HTTPS with certificate checking."""
+import logging
+
 import requests
+
+TIMEOUT = 10  # seconds
+log = logging.getLogger(__name__)
+
+
+def _base_url(api_url, verify):
+    """Refuse plain HTTP and switched-off certificate checking."""
+    if not api_url.lower().startswith("https://"):
+        raise ValueError("API_URL must start with https://")
+    if not verify:
+        raise ValueError("certificate verification cannot be turned off")
+    return api_url.rstrip("/")
 
 
 def fetch_pending(api_url, verify=True):
-    r = requests.get(f"{api_url}/requests", params={"status": "pending"},
-                     verify=verify, timeout=10)
+    """Return the pending tickets only. verify is True or a CA certificate path."""
+    r = requests.get(f"{_base_url(api_url, verify)}/requests",
+                     params={"status": "pending"}, verify=verify, timeout=TIMEOUT)
     r.raise_for_status()
-    return r.json()
+    tickets = r.json()
+    if not isinstance(tickets, list):
+        raise ValueError("ticket API did not return a list")
+    # Do not rely on the server filter alone: a finished ticket must never run again.
+    pending = [t for t in tickets
+               if isinstance(t, dict) and t.get("status") == "pending"]
+    if len(pending) != len(tickets):
+        log.warning("Ignored %d entries that are not pending tickets",
+                    len(tickets) - len(pending))
+    return pending
 
 
 def update_status(api_url, ticket_id, status, detail, verify=True):
     r = requests.patch(f"{api_url}/requests/{ticket_id}",
                        json={"status": status, "detail": detail},
-                       verify=verify, timeout=10)
+                       verify=verify, timeout=TIMEOUT)
     r.raise_for_status()

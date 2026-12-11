@@ -32,4 +32,6 @@ def create_app(tickets=None):
 
 
 if __name__ == "__main__":
+    if not (Path("cert.pem").exists() and Path("key.pem").exists()):
+        raise SystemExit("cert.pem and key.pem not found here. See README, Setup.")
     create_app().run(port=5000, ssl_context=("cert.pem", "key.pem"))

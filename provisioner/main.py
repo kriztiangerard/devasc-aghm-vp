@@ -3,10 +3,23 @@ import argparse
 import os
 import sys
 
+import requests
+
 from . import api_client, netconf_client, notifier
 from .builder import BUILDERS
 from .processor import process
 from .validator import DEFAULT_PROTECTED, validate
+
+
+def describe(exc):
+    """Turn an API error into a message an operator can act on."""
+    if isinstance(exc, requests.exceptions.SSLError):
+        return f"server certificate is not trusted, check API_CA_CERT ({exc})"
+    if isinstance(exc, requests.Timeout):
+        return f"no answer from the API within {api_client.TIMEOUT} seconds"
+    if isinstance(exc, requests.ConnectionError):
+        return f"cannot connect to the API, is it running? ({exc})"
+    return str(exc)
 
 
 def main(argv=None):
@@ -24,7 +37,7 @@ def main(argv=None):
     try:
         tickets = api_client.fetch_pending(api_url, ca)
     except (OSError, ValueError) as exc:  # requests errors are OSError subclasses
-        sys.exit(f"Cannot read tickets: {exc}")
+        sys.exit(f"Cannot read tickets: {describe(exc)}")
 
     if args.dry_run:
         for req in tickets:
