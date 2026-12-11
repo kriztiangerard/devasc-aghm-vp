@@ -28,6 +28,7 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 30 \
 
 On Windows, activate with `.venv\Scripts\activate` and run these commands in Git Bash
 (activate there with `source .venv/Scripts/activate`).
+Git Bash rewrites `/CN=localhost` into a file path, so put `MSYS_NO_PATHCONV=1` in front of `openssl`.
 
 On the device (lab only): `netconf-yang`, with a privilege 15 user.
 
@@ -42,6 +43,9 @@ python -m pytest
 ```
 
 Restart the mock API to reset the tickets.
+
+The client accepts only `https://` URLs, always checks the certificate and waits 10 seconds
+per call. Only pending tickets are processed.
 
 ## Environment variables
 
