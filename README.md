@@ -46,6 +46,9 @@ Restart the mock API to reset the tickets.
 
 The client accepts only `https://` URLs, always checks the certificate and waits 10 seconds
 per call. Only pending tickets are processed.
+Each ticket is marked `completed`, `rejected` or `failed` as soon as it is done,
+and a ticket with a final status is not processed again. If the device cannot be reached,
+tickets stay `pending`.
 
 ## Environment variables
 

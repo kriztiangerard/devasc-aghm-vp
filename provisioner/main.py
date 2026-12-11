@@ -22,6 +22,18 @@ def describe(exc):
     return str(exc)
 
 
+def record(api_url, result, ca):
+    """Write one result back to its ticket. Returns (result, saved)."""
+    ticket_id, status, detail = result
+    print(ticket_id, status, detail)
+    try:
+        api_client.update_status(api_url, ticket_id, status, detail, ca)
+    except (OSError, ValueError) as exc:
+        print(f"Could not update {ticket_id}: {describe(exc)}", file=sys.stderr)
+        return (ticket_id, status, f"{detail}; TICKET NOT UPDATED"), False
+    return result, True
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Provision pending VLAN/interface tickets")
     parser.add_argument("--dry-run", action="store_true",
@@ -51,25 +63,26 @@ def main(argv=None):
         sys.exit(f"Missing environment variables: {', '.join(missing)}")
 
     results = []
+    problems = 0
     if tickets:
         try:
             with netconf_client.connect(env) as session:
-                results = process(
-                    tickets,
-                    lambda xml: netconf_client.apply(session, xml),
-                    lambda req: netconf_client.verify(session, req),
-                    protected)
-        except Exception as exc:  # tickets stay pending if the device is unreachable
-            sys.exit(f"Device connection error: {exc}")
-
-    problems = 0
-    for ticket_id, status, detail in results:
-        print(ticket_id, status, detail)
-        try:
-            api_client.update_status(api_url, ticket_id, status, detail, ca)
-        except OSError as exc:
+                # One ticket at a time, so each status is saved as soon as it is known
+                # and an interrupted run does not repeat the finished tickets.
+                for req in tickets:
+                    [result] = process(
+                        [req],
+                        lambda xml: netconf_client.apply(session, xml),
+                        lambda r: netconf_client.verify(session, r),
+                        protected)
+                    result, saved = record(api_url, result, ca)
+                    results.append(result)
+                    problems += not saved
+        except Exception as exc:  # unprocessed tickets stay pending
+            if not results:
+                sys.exit(f"Device connection error: {exc}")
+            print(f"Device connection error: {exc}", file=sys.stderr)
             problems += 1
-            print(f"Could not update {ticket_id}: {exc}", file=sys.stderr)
 
     try:
         notifier.send_summary(env["WEBEX_TOKEN"], env["WEBEX_ROOM_ID"],

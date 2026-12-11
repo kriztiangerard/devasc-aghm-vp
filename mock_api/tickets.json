@@ -2,5 +2,7 @@
   {"id": "REQ-001", "type": "vlan", "vlan_id": 110, "name": "SALES", "status": "pending"},
   {"id": "REQ-002", "type": "interface", "interface": "Loopback100",
    "description": "Provisioned by API", "enabled": true, "status": "pending"},
-  {"id": "REQ-003", "type": "vlan", "vlan_id": 1002, "name": "RESERVED", "status": "pending"}
+  {"id": "REQ-003", "type": "vlan", "vlan_id": 1002, "name": "RESERVED", "status": "pending"},
+  {"id": "REQ-004", "type": "interface", "interface": "GigabitEthernet9/9/9",
+   "description": "Port that does not exist", "enabled": true, "status": "pending"}
 ]

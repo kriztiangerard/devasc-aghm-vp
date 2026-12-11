@@ -19,12 +19,16 @@ def create_app(tickets=None):
 
     @app.patch("/requests/<ticket_id>")
     def update_request(ticket_id):
-        body = request.get_json(silent=True) or {}
-        if body.get("status") not in STATUSES:
+        body = request.get_json(silent=True)
+        status = body.get("status") if isinstance(body, dict) else None
+        if not isinstance(status, str) or status not in STATUSES:
             return jsonify(error="invalid status"), 400
         for ticket in tickets:
             if ticket["id"] == ticket_id:
-                ticket.update(status=body["status"], detail=body.get("detail", ""))
+                # A final status never changes. Repeating it is allowed for retries.
+                if ticket["status"] not in ("pending", status):
+                    return jsonify(error=f"ticket is already {ticket['status']}"), 409
+                ticket.update(status=status, detail=str(body.get("detail", ""))[:500])
                 return jsonify(ticket)
         return jsonify(error="not found"), 404
 
