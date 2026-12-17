@@ -43,9 +43,9 @@ def https_api(tmp_path, monkeypatch):
     monkeypatch.setenv("NO_PROXY", "localhost")
     cert, key = make_certificate(tmp_path)
     tickets = [
-        {"id": "A", "type": "vlan", "vlan_id": 110, "name": "SALES", "status": "pending"},
-        {"id": "B", "type": "vlan", "vlan_id": 1002, "name": "BAD", "status": "pending"},
-        {"id": "C", "type": "interface", "interface": "Loopback9",
+        {"id": "REQ-001", "type": "vlan", "vlan_id": 110, "name": "SALES", "status": "pending"},
+        {"id": "REQ-002", "type": "vlan", "vlan_id": 1002, "name": "BAD", "status": "pending"},
+        {"id": "REQ-003", "type": "interface", "interface": "Loopback9",
          "description": "fails", "enabled": True, "status": "pending"}]
     server = make_server("127.0.0.1", 0, create_app(tickets), ssl_context=(cert, key))
     thread = threading.Thread(target=server.serve_forever, daemon=True)

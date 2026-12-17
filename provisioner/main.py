@@ -8,7 +8,12 @@ import requests
 from . import api_client, netconf_client, notifier
 from .builder import BUILDERS
 from .processor import process
-from .validator import DEFAULT_PROTECTED, validate
+from .validator import (
+    DEFAULT_PROTECTED,
+    TICKET_ID_ERROR,
+    valid_ticket_id,
+    validate_ticket,
+)
 
 
 def describe(exc):
@@ -25,6 +30,20 @@ def describe(exc):
 def record(api_url, result, ca):
     """Write one result back to its ticket. Returns (result, saved)."""
     ticket_id, status, detail = result
+
+    # No API update is possible without a valid ticket identifier.
+    if not valid_ticket_id(ticket_id):
+        print(repr(ticket_id), status, detail)
+        print(
+            f"Could not update {ticket_id!r}: {TICKET_ID_ERROR}",
+            file=sys.stderr,
+        )
+        return (
+            ticket_id,
+            status,
+            f"{detail}; TICKET NOT UPDATED",
+        ), False
+
     print(ticket_id, status, detail)
     try:
         api_client.update_status(api_url, ticket_id, status, detail, ca)
@@ -53,8 +72,18 @@ def main(argv=None):
 
     if args.dry_run:
         for req in tickets:
-            errors = validate(req, protected)
-            print(req.get("id"), errors or BUILDERS[req["type"]](req))
+            errors = validate_ticket(req, protected)
+            ticket_id = (
+                req.get("id", "unknown")
+                if isinstance(req, dict)
+                else "unknown"
+            )
+            display_id = (
+                ticket_id
+                if valid_ticket_id(ticket_id)
+                else repr(ticket_id)
+            )
+            print(display_id, errors or BUILDERS[req["type"]](req))
         return
 
     missing = [k for k in ("DEVICE_HOST", "DEVICE_USER", "DEVICE_PASS",
