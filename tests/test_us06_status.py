@@ -12,7 +12,7 @@ def test_update_is_retried():
     with patch("provisioner.api_client.requests.patch",
                side_effect=[requests.Timeout, MagicMock()]) as send, \
             patch("provisioner.api_client.time.sleep"):
-        api_client.update_status("https://x", "A", "completed", "ok")
+        api_client.update_status("https://x", "REQ-001", "completed", "ok")
         assert send.call_count == 2
 
 
@@ -22,26 +22,26 @@ def test_update_gives_up(error, attempts):
     with patch("provisioner.api_client.requests.patch", side_effect=error) as send, \
             patch("provisioner.api_client.time.sleep"):
         with pytest.raises(error):
-            api_client.update_status("https://x", "A", "completed", "ok")
+            api_client.update_status("https://x", "REQ-001", "completed", "ok")
         assert send.call_count == attempts
 
 
 def test_final_status_cannot_change():
-    client = create_app([{"id": "A", "status": "pending"}]).test_client()
-    codes = [client.patch("/requests/A", json={"status": s}).status_code
+    client = create_app([{"id": "REQ-001", "status": "pending"}]).test_client()
+    codes = [client.patch("/requests/REQ-001", json={"status": s}).status_code
              for s in ("failed", "failed", "completed")]
     assert codes == [200, 200, 409]
 
 
 @pytest.mark.parametrize("body", [{"status": "pending"}, {"status": ["x"]}, ["x"], None])
 def test_invalid_update_is_refused(body):
-    client = create_app([{"id": "A", "status": "pending"}]).test_client()
-    assert client.patch("/requests/A", json=body).status_code == 400
+    client = create_app([{"id": "REQ-001", "status": "pending"}]).test_client()
+    assert client.patch("/requests/REQ-001", json=body).status_code == 400
 
 
 def test_unknown_ticket_is_not_found():
     client = create_app([]).test_client()
-    assert client.patch("/requests/Z", json={"status": "failed"}).status_code == 404
+    assert client.patch("/requests/REQ-999", json={"status": "failed"}).status_code == 404
 
 
 def test_run_records_each_status_and_does_not_repeat(https_api, monkeypatch):

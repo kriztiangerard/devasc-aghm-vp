@@ -1,7 +1,7 @@
 """Batch processing (owner: Member 4). One bad request never stops the others."""
 
 from .builder import BUILDERS
-from .validator import DEFAULT_PROTECTED, validate
+from .validator import DEFAULT_PROTECTED, validate_ticket
 
 
 def process(tickets, apply, verify, protected=DEFAULT_PROTECTED):
@@ -16,7 +16,7 @@ def process(tickets, apply, verify, protected=DEFAULT_PROTECTED):
         )
 
         # Validate before attempting network configuration.
-        errors = validate(req, protected)
+        errors = validate_ticket(req, protected)
 
         if errors:
             results.append(

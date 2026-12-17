@@ -6,7 +6,7 @@ from provisioner.processor import process
 
 
 GOOD = {
-    "id": "A",
+    "id": "REQ-001",
     "type": "vlan",
     "vlan_id": 110,
     "name": "SALES"
@@ -20,9 +20,9 @@ def test_one_failure_does_not_stop_the_batch():
             raise RuntimeError("device said no")
 
     tickets = [
-        {**GOOD, "id": "A", "name": "BOOM"},
-        {**GOOD, "id": "B", "vlan_id": 1},
-        {**GOOD, "id": "C"}
+        {**GOOD, "id": "REQ-001", "name": "BOOM"},
+        {**GOOD, "id": "REQ-002", "vlan_id": 1},
+        {**GOOD, "id": "REQ-003"}
     ]
 
     results = process(tickets, apply, lambda req: True)
@@ -43,11 +43,11 @@ def test_failed_read_back_is_failed():
 # US-05: Regression tests for malformed requests.
 @pytest.mark.parametrize("malformed", [None, "invalid", []])
 def test_malformed_request_does_not_stop_batch(malformed):
-    first = {**GOOD, "id": "A"}
+    first = {**GOOD, "id": "REQ-001"}
 
     last = {
         **GOOD,
-        "id": "C",
+        "id": "REQ-003",
         "vlan_id": 120,
         "name": "HR"
     }
@@ -69,8 +69,8 @@ def test_malformed_request_does_not_stop_batch(malformed):
         "completed"
     ]
 
-    assert results[0][0] == "A"
-    assert results[2][0] == "C"
+    assert results[0][0] == "REQ-001"
+    assert results[2][0] == "REQ-003"
 
     assert results[1][2]
 
@@ -80,7 +80,7 @@ def test_malformed_request_does_not_stop_batch(malformed):
 
 # US-05: Additional processor test data.
 INTERFACE = {
-    "id": "IF-001",
+    "id": "REQ-004",
     "type": "interface",
     "interface": "Loopback100",
     "description": "Provisioned by API",
@@ -107,7 +107,7 @@ def test_successful_vlan_processing():
     results = process([GOOD], mock_apply, mock_verify)
 
     assert results == [
-        ("A", "completed", "applied and verified")
+        ("REQ-001", "completed", "applied and verified")
     ]
 
     mock_apply.assert_called_once()
@@ -123,7 +123,7 @@ def test_successful_interface_processing():
         [INTERFACE], mock_apply, mock_verify
     )
 
-    assert results[0][0] == "IF-001"
+    assert results[0][0] == "REQ-004"
     assert results[0][1] == "completed"
 
     mock_apply.assert_called_once()
@@ -133,9 +133,9 @@ def test_successful_interface_processing():
 # PROC-09: Preserve request order.
 def test_multiple_valid_requests_preserve_order():
     tickets = [
-        {**GOOD, "id": "A", "vlan_id": 110},
-        {**GOOD, "id": "B", "vlan_id": 120},
-        {**GOOD, "id": "C", "vlan_id": 130},
+        {**GOOD, "id": "REQ-001", "vlan_id": 110},
+        {**GOOD, "id": "REQ-002", "vlan_id": 120},
+        {**GOOD, "id": "REQ-003", "vlan_id": 130},
     ]
 
     mock_apply = Mock()
@@ -143,7 +143,7 @@ def test_multiple_valid_requests_preserve_order():
 
     results = process(tickets, mock_apply, mock_verify)
 
-    assert [r[0] for r in results] == ["A", "B", "C"]
+    assert [r[0] for r in results] == ["REQ-001", "REQ-002", "REQ-003"]
     assert all(r[1] == "completed" for r in results)
 
     assert mock_apply.call_count == 3
@@ -230,7 +230,7 @@ def test_unknown_request_type_is_rejected():
     mock_verify = Mock()
 
     results = process(
-        [{"id": "X", "type": "router"}],
+        [{"id": "REQ-006", "type": "router"}],
         mock_apply,
         mock_verify
     )
@@ -249,7 +249,7 @@ def test_builder_failure_does_not_stop_batch(monkeypatch):
     original_builder = BUILDERS["vlan"]
 
     def mock_builder(req):
-        if req["id"] == "A":
+        if req["id"] == "REQ-001":
             raise RuntimeError("XML generation failed")
         return original_builder(req)
 
@@ -260,13 +260,13 @@ def test_builder_failure_does_not_stop_batch(monkeypatch):
 
     tickets = [
         GOOD,
-        {**GOOD, "id": "B"}
+        {**GOOD, "id": "REQ-002"}
     ]
 
     results = process(tickets, mock_apply, mock_verify)
 
     assert results[0] == (
-        "A", "failed", "XML generation failed"
+        "REQ-001", "failed", "XML generation failed"
     )
     assert results[1][1] == "completed"
 
@@ -284,7 +284,7 @@ def test_apply_failure_skips_verification():
     results = process([GOOD], mock_apply, mock_verify)
 
     assert results[0] == (
-        "A", "failed", "device rejected configuration"
+        "REQ-001", "failed", "device rejected configuration"
     )
 
     mock_apply.assert_called_once()
@@ -303,13 +303,13 @@ def test_verification_exception_does_not_stop_batch():
 
     tickets = [
         GOOD,
-        {**GOOD, "id": "B"}
+        {**GOOD, "id": "REQ-002"}
     ]
 
     results = process(tickets, mock_apply, mock_verify)
 
     assert results[0] == (
-        "A", "failed", "verification timeout"
+        "REQ-001", "failed", "verification timeout"
     )
     assert results[1][1] == "completed"
 
@@ -324,7 +324,7 @@ def test_read_back_mismatch_does_not_stop_batch():
 
     tickets = [
         GOOD,
-        {**GOOD, "id": "B"}
+        {**GOOD, "id": "REQ-002"}
     ]
 
     results = process(tickets, mock_apply, mock_verify)
@@ -340,8 +340,8 @@ def test_read_back_mismatch_does_not_stop_batch():
 # PROC-19: All requests are invalid.
 def test_all_invalid_requests_are_rejected():
     tickets = [
-        {**GOOD, "id": "A", "vlan_id": 0},
-        {**GOOD, "id": "B", "name": None},
+        {**GOOD, "id": "REQ-001", "vlan_id": 0},
+        {**GOOD, "id": "REQ-002", "name": None},
         None,
     ]
 
@@ -362,7 +362,7 @@ def test_mixed_vlan_and_interface_batch():
     tickets = [
         GOOD,
         INTERFACE,
-        {**GOOD, "id": "INVALID", "vlan_id": 1},
+        {**GOOD, "id": "REQ-005", "vlan_id": 1},
     ]
 
     mock_apply = Mock()
@@ -371,7 +371,7 @@ def test_mixed_vlan_and_interface_batch():
     results = process(tickets, mock_apply, mock_verify)
 
     assert [r[0] for r in results] == [
-        "A", "IF-001", "INVALID"
+        "REQ-001", "REQ-004", "REQ-005"
     ]
 
     assert [r[1] for r in results] == [

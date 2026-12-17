@@ -5,6 +5,8 @@ from urllib.parse import quote
 
 import requests
 
+from .validator import TICKET_ID_ERROR, valid_ticket_id
+
 TIMEOUT = 10  # seconds
 UPDATE_ATTEMPTS = 3
 log = logging.getLogger(__name__)
@@ -38,6 +40,9 @@ def fetch_pending(api_url, verify=True):
 
 def update_status(api_url, ticket_id, status, detail, verify=True):
     """Record the final status, retrying if the API is briefly unreachable."""
+    if not valid_ticket_id(ticket_id):
+        raise ValueError(TICKET_ID_ERROR)
+
     url = f"{_base_url(api_url, verify)}/requests/{quote(str(ticket_id), safe='')}"
     for attempt in range(1, UPDATE_ATTEMPTS + 1):
         try:

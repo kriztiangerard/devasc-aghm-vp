@@ -4,8 +4,31 @@ import re
 
 RESERVED_VLANS = {1, 1002, 1003, 1004, 1005}
 NAME_RE = re.compile(r"[A-Za-z0-9_-]{1,32}")
+TICKET_ID_RE = re.compile(r"REQ-[0-9]{3,6}")
+TICKET_ID_ERROR = (
+    "ticket ID must match REQ- followed by 3 to 6 ASCII digits"
+)
 INTERFACE_RE = re.compile(r"(Loopback\d+|GigabitEthernet\d+(/\d+){0,2})")
 DEFAULT_PROTECTED = ("GigabitEthernet0/0", "GigabitEthernet1")
+
+
+def valid_ticket_id(ticket_id):
+    """Return whether the ID matches the agreed ticket format."""
+    return (
+        isinstance(ticket_id, str)
+        and TICKET_ID_RE.fullmatch(ticket_id) is not None
+    )
+
+
+def validate_ticket(req, protected=DEFAULT_PROTECTED):
+    """Validate the ticket identifier and provisioning fields."""
+    errors = validate(req, protected)
+
+    if isinstance(req, dict):
+        if not valid_ticket_id(req.get("id")):
+            errors.insert(0, TICKET_ID_ERROR)
+
+    return errors
 
 
 def validate(req, protected=DEFAULT_PROTECTED):

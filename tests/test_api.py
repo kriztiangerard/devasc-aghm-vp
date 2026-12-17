@@ -22,6 +22,6 @@ def test_fetch_error_is_raised():
 
 
 def test_completed_ticket_is_not_pending():
-    client = create_app([{"id": "A", "status": "pending"}]).test_client()
-    assert client.patch("/requests/A", json={"status": "completed"}).status_code == 200
+    client = create_app([{"id": "REQ-001", "status": "pending"}]).test_client()
+    assert client.patch("/requests/REQ-001", json={"status": "completed"}).status_code == 200
     assert client.get("/requests?status=pending").get_json() == []

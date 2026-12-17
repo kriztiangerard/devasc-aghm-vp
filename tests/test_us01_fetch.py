@@ -19,8 +19,8 @@ def test_insecure_settings_are_refused(url, verify):
 def test_only_pending_tickets_are_returned():
     with patch("provisioner.api_client.requests.get") as get:
         get.return_value.json.return_value = [
-            {"id": "A", "status": "pending"}, {"id": "B", "status": "completed"}, "junk"]
-        assert [t["id"] for t in api_client.fetch_pending("https://x")] == ["A"]
+            {"id": "REQ-001", "status": "pending"}, {"id": "REQ-002", "status": "completed"}, "junk"]
+        assert [t["id"] for t in api_client.fetch_pending("https://x")] == ["REQ-001"]
 
 
 def test_reply_that_is_not_a_list_is_an_error():
@@ -32,7 +32,7 @@ def test_reply_that_is_not_a_list_is_an_error():
 
 def test_trusted_certificate_is_accepted(https_api):
     url, ca, _ = https_api
-    assert [t["id"] for t in api_client.fetch_pending(url, ca)] == ["A", "B", "C"]
+    assert [t["id"] for t in api_client.fetch_pending(url, ca)] == ["REQ-001", "REQ-002", "REQ-003"]
 
 
 def test_untrusted_certificate_is_refused(https_api):
