@@ -3,10 +3,35 @@ import argparse
 import os
 import sys
 
+import requests
+
 from . import api_client, netconf_client, notifier
 from .builder import BUILDERS
 from .processor import process
 from .validator import DEFAULT_PROTECTED, validate
+
+
+def describe(exc):
+    """Turn an API error into a message an operator can act on."""
+    if isinstance(exc, requests.exceptions.SSLError):
+        return f"server certificate is not trusted, check API_CA_CERT ({exc})"
+    if isinstance(exc, requests.Timeout):
+        return f"no answer from the API within {api_client.TIMEOUT} seconds"
+    if isinstance(exc, requests.ConnectionError):
+        return f"cannot connect to the API, is it running? ({exc})"
+    return str(exc)
+
+
+def record(api_url, result, ca):
+    """Write one result back to its ticket. Returns (result, saved)."""
+    ticket_id, status, detail = result
+    print(ticket_id, status, detail)
+    try:
+        api_client.update_status(api_url, ticket_id, status, detail, ca)
+    except (OSError, ValueError) as exc:
+        print(f"Could not update {ticket_id}: {describe(exc)}", file=sys.stderr)
+        return (ticket_id, status, f"{detail}; TICKET NOT UPDATED"), False
+    return result, True
 
 
 def main(argv=None):
@@ -24,7 +49,7 @@ def main(argv=None):
     try:
         tickets = api_client.fetch_pending(api_url, ca)
     except (OSError, ValueError) as exc:  # requests errors are OSError subclasses
-        sys.exit(f"Cannot read tickets: {exc}")
+        sys.exit(f"Cannot read tickets: {describe(exc)}")
 
     if args.dry_run:
         for req in tickets:
@@ -38,25 +63,26 @@ def main(argv=None):
         sys.exit(f"Missing environment variables: {', '.join(missing)}")
 
     results = []
+    problems = 0
     if tickets:
         try:
             with netconf_client.connect(env) as session:
-                results = process(
-                    tickets,
-                    lambda xml: netconf_client.apply(session, xml),
-                    lambda req: netconf_client.verify(session, req),
-                    protected)
-        except Exception as exc:  # tickets stay pending if the device is unreachable
-            sys.exit(f"Device connection error: {exc}")
-
-    problems = 0
-    for ticket_id, status, detail in results:
-        print(ticket_id, status, detail)
-        try:
-            api_client.update_status(api_url, ticket_id, status, detail, ca)
-        except OSError as exc:
+                # One ticket at a time, so each status is saved as soon as it is known
+                # and an interrupted run does not repeat the finished tickets.
+                for req in tickets:
+                    [result] = process(
+                        [req],
+                        lambda xml: netconf_client.apply(session, xml),
+                        lambda r: netconf_client.verify(session, r),
+                        protected)
+                    result, saved = record(api_url, result, ca)
+                    results.append(result)
+                    problems += not saved
+        except Exception as exc:  # unprocessed tickets stay pending
+            if not results:
+                sys.exit(f"Device connection error: {exc}")
+            print(f"Device connection error: {exc}", file=sys.stderr)
             problems += 1
-            print(f"Could not update {ticket_id}: {exc}", file=sys.stderr)
 
     try:
         notifier.send_summary(env["WEBEX_TOKEN"], env["WEBEX_ROOM_ID"],
